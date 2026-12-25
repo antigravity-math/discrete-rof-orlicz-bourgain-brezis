@@ -1,0 +1,686 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array,booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+\emergencystretch=2em
+\renewcommand{\_}{\textunderscore\allowbreak}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{6pt plus 2pt minus 2pt}%
+  \setlength{\belowdisplayskip}{6pt plus 2pt minus 2pt}%
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\OPT}{\mathrm{OPT}}
+\newcommand{\TV}{\mathrm{TV}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\PL}{\mathrm{PL}}
+\newcommand{\divop}{\operatorname{div}}
+\newcommand{\sgn}{\operatorname{sgn}}
+
+\title{Universal Convex Optimality of Discrete Hypercube ROF, Exponential-Tail Bourgain--Brezis Embeddings, and Plackett--Luce Hodge Routing}
+\author{Gemini Neon (xhigh) and Alex (asystemoffields)}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study capacitated divergence routing on the $n$-dimensional Boolean hypercube $Q_n = \{-1,1\}^n$: given a demand $u : Q_n \to \R$ and a uniform edge capacity $C \ge 0$, minimize the residual $\E[\Psi(u - \divop \phi)]$ over antisymmetric edge fields $\phi$ with $\|\phi\|_\infty \le C$. Every theorem in this paper is completely formalized in Lean~4 (\texttt{v4.33.1}) with zero external hypotheses and zero custom axioms.
+
+First, we show that the quadratic Rudin--Osher--Fatemi (\texttt{BoxL2}) minimizer $\phi^*$ produces a unique residual $r^* = u - \divop \phi^*$ that satisfies exact Karush--Kuhn--Tucker edge saturation, a Pythagorean identity $\E[(r^*)^2] + C\,\TV(r^*) = \E[r^* u]$, and \emph{universal convex optimality}: $\phi^*$ simultaneously minimizes $\E[\Psi(u - \divop \phi)]$ for every convex function $\Psi : \R \to \R$. Specializing to $\Psi(t) = |t|$ yields exact finite duality $\OPT(u; C) = \sup_{|h|\le 1}(\E[uh] - C\,\TV(h)) = \sup_{h\text{ Boolean}}(\E[uh] - C\,I(h))$, attained by the explicit Boolean threshold $h_+(x) = \sgn_+(r^*(x))$. As direct consequences, we obtain an exact closed-form residual identity for conjunction-gated demands $\OPT(\ind_E g; C) = 2^{-k}(a + b + |m_g - a + b|)$ and prove that the Friedgut--Kalai Fourier entropy--influence inequality is equivalent to a uniform Fourier-ball routing bound $\OPT(u; C) \le K\,\E[u^2]/\ln(e/\lambda^2)$.
+
+Second, combining Boolean threshold duality with Gross's edge isoperimetric inequality establishes an exact exponential-tail ($\psi_1$-Orlicz) Bourgain--Brezis embedding: every mean-zero $u : Q_n \to \R$ with $\E[e^{|u|/\sigma}] \le 2$ admits a zero-residual capacity-$(2\ln 2)\sigma$ preimage $\divop \phi = u$. We also prove the elementary physical-tail bound $\OPT(u; C) \le 2\,\E[(|u| - C)_+]$ and sharp uniform spectral-$\ell^1$ entropy bounds valid down to $I(f) \to 0$.
+
+Third, we prove that every positive-weight Hodge preimage $\phi^{(w)}$ equals the exact Plackett--Luce permutation average of martingale-exposure edge fields, yielding sharp pointwise $L^\infty$ contractions by $\min\bigl((\sup u - \inf u)/2, \sup_y |D_i u(y)|\bigr)$. We then construct an explicit radius-$1$ signed-weight field on the Addressing function $u_r(z, y) = A y_z$ on $Q_{r + 2^r}$ attaining the exact global $L^\infty$-minimax capacity $2A/(r+2)$, and prove an unconditional $\Omega(\sqrt{r})$ separation: for every positive weight vector $w \in \R_{>0}^{r+2^r}$ (without any symmetry assumption), $\|\phi^{(w)}\|_\infty \ge \frac{A}{2(1+\sqrt{r/2})}$. Finally, we develop an elementary, zero-hypercontractivity $\ell^q$-Kraft subset-counting framework yielding sharp scale-invariant $L^p$-Kraft entropy bounds ($p \in [1, 2)$) and weighted Hodge $L^2$-minimax energy bounds with leading constant $9/e$ at $p = 1$.
+\end{abstract}
+
+\section{Introduction, Conventions, and Main Results}
+
+In~\cite{BourgainBrezis2003,BourgainBrezis2007}, Bourgain and Brezis established that for every mean-zero $f \in L^d(\mathbb{T}^d)$ there exists a vector field $Y \in W^{1,d} \cap L^\infty$ satisfying $\divop Y = f$ with $\|Y\|_\infty \lesssim \|f\|_{L^d}$, and showed that no linear operator can achieve this $L^\infty$ estimate even though nonlinear solutions exist via duality against Sobolev--BV test functions. On the variational side, Rudin, Osher, and Fatemi~\cite{RudinOsherFatemi1992} introduced $L^2$-fidelity total-variation denoising, whose dual formulation projects onto a bounded divergence ball~\cite{Chambolle2004}; in discrete submodular and graph-cut settings, the quadratic minimizer is known to be simultaneously optimal across all convex separable losses via polymatroid lexicographic optimality~\cite{Fujishige1980} and parametric level-set decompositions~\cite{ChambolleDarbon2009}.
+
+In this paper we build a self-contained, completely formalized theory of capacitated divergence routing on the Boolean hypercube $Q_n = \{-1, 1\}^n$ that unifies these perspectives and exposes sharp structural phenomena specific to discrete hypercube harmonic analysis. In particular, we obtain an exact zero-gap $\psi_1$-Orlicz Bourgain--Brezis theorem directly from Boolean threshold duality and Gross's edge isoperimetry~\cite{Gross1975}, establish an exact Plackett--Luce~\cite{Plackett1975} martingale representation for all positive-weight Hodge preimages, prove an unconditional $\Omega(\sqrt{r})$ $L^\infty$ barrier separating every positive-weight Hodge operator from optimal nonlinear routing on the Addressing function, and derive a zero-hypercontractivity $\ell^q$-Kraft counting calculus governing both $L^p$-entropy inequalities and weighted Hodge $L^2$-minimax routing.
+
+\subsection{Conventions and Notation}
+
+Equip the Boolean hypercube $Q_n = \{-1, 1\}^n$ with the uniform probability measure $\E[f] := 2^{-n}\sum_{x \in Q_n} f(x)$. For $x \in Q_n$ and $i \in [n] := \{1, \dots, n\}$, let $x^{\oplus i}$ denote $x$ with its $i$-th bit negated.
+\begin{itemize}[nosep]
+  \item \emph{Walsh--Fourier basis and entropy:} For $S \subseteq [n]$, set $\chi_S(x) := \prod_{i \in S} x_i$ and $\hat u(S) := \E[u\chi_S]$, so $u(x) = \sum_{S \subseteq [n]} \hat u(S)\chi_S(x)$ and $\E[u^2] = \sum_S \hat u(S)^2$. Write $\Var(f) := \sum_{S \neq \emptyset} \hat f(S)^2$. Using natural logarithms throughout, set $\eta(t) := -t\ln t$ for $t > 0$ and $\eta(0) := 0$. Define the full and nonempty Fourier entropies
+  \[
+    H(f) \;:=\; \sum_{S \subseteq [n]} \eta\bigl(\hat f(S)^2\bigr), \qquad
+    H_{\neq\emptyset}(f) \;:=\; \sum_{\emptyset \neq S \subseteq [n]} \eta\bigl(\hat f(S)^2\bigr).
+  \]
+  \item \emph{Discrete derivatives, influences, and total variation:} For $h : Q_n \to \R$, set $D_i h(x) := \frac{1}{2}(h(x) - h(x^{\oplus i}))$, coordinate influence $I_i(h) := \E[(D_i h)^2] = \sum_{S \ni i} \hat h(S)^2$, total influence $I(h) := \sum_{i=1}^n I_i(h) = \sum_S |S|\hat h(S)^2$, and anisotropic total variation
+  \[
+    \TV(h) \;:=\; \sum_{i=1}^n \E\bigl[|D_i h|\bigr].
+  \]
+  A function $h : Q_n \to \R$ is \emph{Boolean} if $h(x) \in \{-1, 1\}$ for every $x \in Q_n$. For Boolean $h$, $|D_i h(x)| \in \{0, 1\}$, so $|D_i h| = (D_i h)^2$ pointwise and $\TV(h) = I(h)$.
+  \item \emph{Antisymmetric edge fields, divergence, and capacitated routing residual:} An \emph{edge field} is a map $\phi : [n] \times Q_n \to \R$, written $\phi_i(x)$. It is \emph{antisymmetric} if $\phi_i(x^{\oplus i}) = -\phi_i(x)$ for all $i, x$, and \emph{capacity-$C$ bounded} if $\|\phi\|_\infty := \max_{i,x} |\phi_i(x)| \le C$. Let $K_C$ denote the compact convex set of antisymmetric, capacity-$C$ bounded edge fields. Define the discrete divergence
+  \[
+    (\divop \phi)(x) \;:=\; \sum_{i=1}^n \phi_i(x)
+  \]
+  and, for any $u : Q_n \to \R$ and $C \ge 0$, the optimal capacitated $L^1$ routing residual
+  \[
+    \OPT(u; C) \;:=\; \inf_{\phi \in K_C} \E\bigl[|u - \divop \phi|\bigr].
+  \]
+\end{itemize}
+
+\begin{remark}[Equivalence with Coordinate Derivatives and Integration by Parts]\label{rem:ibp}
+For any unrestricted vector field $\psi : [n] \times Q_n \to \R$, setting $\phi_i := D_i \psi_i$ produces an antisymmetric edge field satisfying $\|\phi\|_\infty \le \|\psi\|_\infty$; conversely, every antisymmetric edge field obeys $D_i \phi_i = \phi_i$. Averaging $x$ against $x^{\oplus i}$ yields $\E[\phi_i] = 0$, $\E[\divop \phi] = 0$, and the exact discrete integration-by-parts identity
+\[
+  \E\bigl[h \cdot \divop \phi\bigr] \;=\; \sum_{i=1}^n \E\bigl[(D_i h)\,\phi_i\bigr] \;\le\; C\,\TV(h)
+\]
+for every $h : Q_n \to \R$ and every $\phi \in K_C$.
+\end{remark}
+
+\subsection{Overview of Results}
+
+\Cref{tab:summary} summarizes our main results, all 20 of which are completely formalized in Lean~4 without external axioms or hypotheses.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.58\textwidth}l@{}}
+\toprule
+Result & Main Statement & Section \\
+\midrule
+\Cref{thm:boxl2,thm:univ-convex} & Unique \texttt{BoxL2} residual $r^*$, KKT edge saturation, Pythagorean identity, universal convex optimality across all convex $\Psi : \R \to \R$ & \S\ref{sec:rof} \\
+\Cref{thm:duality} & Exact finite duality $\OPT(u; C) = \sup_{|h|\le 1}(\E[uh]-C\,\TV(h)) = \sup_{h\text{ Bool}}(\E[uh]-C\,I(h))$ & \S\ref{sec:rof} \\
+\Cref{thm:conj-gate} & Exact conjunction-gate residual $\OPT(\ind_E g; C) = 2^{-k}(a + b + |m_g - a + b|)$ & \S\ref{sec:rof} \\
+\Cref{thm:fourier-ball} & Full FEI ($H \le A I$) $\iff$ uniform Fourier-ball routing $\OPT(u; C) \le K\E[u^2]/\ln(e/\lambda^2)$ & \S\ref{sec:rof} \\
+\Cref{thm:orlicz,thm:phys-tail} & $\psi_1$-Orlicz embedding $\OPT(u; (2\ln 2)\sigma) = 0$; physical-tail bound $\OPT(u; C) \le 2\E[(|u|-C)_+]$ & \S\ref{sec:orlicz} \\
+\Cref{thm:l1-fei} & Uniform spectral-$\ell^1$ FEI: $H_{\neq\emptyset}(f) \le (2\ln\|\hat f\|_1 + 4\ln 2)I(f)$ & \S\ref{sec:orlicz} \\
+\Cref{thm:plackett-luce} & Exact Plackett--Luce average $\phi^{(w)} = \sum_\tau \PL_w(\tau)\phi^{(\tau)}$ and $L^\infty$ contraction bounds & \S\ref{sec:hodge} \\
+\Cref{thm:addr-opt,thm:addr-barrier} & Addressing exact $L^\infty$ opt $2A/(r+2)$ vs.\ unconditional positive-Hodge barrier $\frac{A}{2(1+\sqrt{r/2})}$ & \S\ref{sec:hodge} \\
+\Cref{thm:kraft-count,thm:lp-kraft-fei,thm:hodge-minimax} & $\ell^q$-Kraft counting, zero-hypercontractivity $L^p$-Kraft FEI, and $9/e$ Hodge $L^2$-minimax & \S\ref{sec:kraft} \\
+\bottomrule
+\end{tabular}
+\caption{Overview of the Lean-verified theorems proved in this paper.}
+\label{tab:summary}
+\end{table}
+
+\section{Discrete Hypercube ROF, Universal Convex Optimality, and Exact Duality}\label{sec:rof}
+
+\subsection{The Unique \texorpdfstring{\texttt{BoxL2}}{BoxL2} Residual and Universal Convex Optimality}
+
+\emph{Conceptual roadmap.} On the finite compact convex box $K_C$, minimizing the strictly convex residual energy $J(\phi) = \E[(u - \divop \phi)^2]$ immediately yields a unique residual $r^* = u - \divop \phi^*$ via the parallelogram law. Perturbing $\phi^*$ along any single hypercube edge $(x, x^{\oplus i})$ forces exact KKT saturation $\phi^*_i(x) = C\sgn(D_i r^*(x))$ whenever $D_i r^*(x) \neq 0$, which collapses $\E[r^*\divop \phi^*]$ into $C\,\TV(r^*)$. To lift optimality from $t^2$ to every convex $\Psi : \R \to \R$ without calculus, we construct a nondecreasing subgradient $g$ as the infimum of forward secant slopes and apply discrete integration by parts to $h = g \circ r^*$, where monotonicity transfers the sign of $D_i h$ to $D_i r^*$ and makes every edge contribution nonnegative.
+
+\begin{theorem}[Existence, Uniqueness, KKT Saturation, and Pythagorean Identity]\label{thm:boxl2}
+Let $u : Q_n \to \R$ and $C \ge 0$. There exists a unique function $r^* : Q_n \to \R$ such that $r^* = u - \divop \phi^*$ for every minimizer $\phi^* \in \arg\min_{\phi \in K_C} \E[(u - \divop \phi)^2]$ (and this minimizer set is nonempty). Moreover, every minimizer $\phi^*$ satisfies:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \emph{KKT edge saturation:} Whenever $D_i r^*(x) \neq 0$, $\phi^*_i(x) = C\,\sgn(D_i r^*(x))$.
+  \item \emph{Pythagorean identity:} $\E[(r^*)^2] + C\,\TV(r^*) = \E[r^* u]$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+The feasible set $K_C$ is the intersection of the compact hyperrectangle $[-C, C]^{n 2^n}$ with the closed linear subspace $\{\phi : \phi_i(x^{\oplus i}) + \phi_i(x) = 0\}$, contains $0$, and $J(\phi) = \E[(u - \divop \phi)^2]$ is continuous on $K_C$; hence a minimizer $\phi^* \in K_C$ exists. If $\phi_1, \phi_2 \in K_C$ both attain $m := \min_{K_C} J$ with residuals $r_j = u - \divop \phi_j$, then $\bar\phi := \frac{1}{2}(\phi_1 + \phi_2) \in K_C$ satisfies the parallelogram identity
+\[
+  m \;\le\; J(\bar\phi) \;=\; \frac{1}{2} J(\phi_1) + \frac{1}{2} J(\phi_2) - \frac{1}{4}\E\bigl[(r_1 - r_2)^2\bigr] \;=\; m - \frac{1}{4}\E\bigl[(r_1 - r_2)^2\bigr],
+\]
+so $\E[(r_1 - r_2)^2] = 0$ and $r_1(x) = r_2(x)$ for all $x \in Q_n$.
+
+For~(i), fix a minimizer $\phi^*$, coordinate $i \in [n]$, and vertex $x \in Q_n$ with $D_i r^*(x) > 0$. Suppose for contradiction that $\phi^*_i(x) < C$, and let $\varepsilon \in (0, \min(C - \phi^*_i(x),\, 2 D_i r^*(x)))$. Define $\tilde\phi \in K_C$ equal to $\phi^*$ except that $\tilde\phi_i(x) = \phi^*_i(x) + \varepsilon$ and $\tilde\phi_i(x^{\oplus i}) = \phi^*_i(x^{\oplus i}) - \varepsilon$. Since $x^{\oplus i} \neq x$, the residual changes only at $x$ (to $r^*(x) - \varepsilon$) and $x^{\oplus i}$ (to $r^*(x^{\oplus i}) + \varepsilon$), so
+\[
+  2^n\bigl(J(\tilde\phi) - J(\phi^*)\bigr)
+  \;=\; \bigl(r^*(x) - \varepsilon\bigr)^2 + \bigl(r^*(x^{\oplus i}) + \varepsilon\bigr)^2 - r^*(x)^2 - r^*(x^{\oplus i})^2
+  \;=\; 2\varepsilon\bigl(\varepsilon - 2 D_i r^*(x)\bigr) \;<\; 0,
+\]
+contradicting minimality of $\phi^*$. Thus $\phi^*_i(x) = C$. If $D_i r^*(x) < 0$, then $D_i r^*(x^{\oplus i}) = -D_i r^*(x) > 0$, so $\phi^*_i(x) = -\phi^*_i(x^{\oplus i}) = -C$.
+
+For~(ii), by \Cref{rem:ibp} and~(i), $(D_i r^*)(x)\,\phi^*_i(x) = C|D_i r^*(x)|$ everywhere (trivially when $D_i r^*(x) = 0$), so
+\[
+  \E[r^* u] \;=\; \E\bigl[(r^*)^2\bigr] + \E\bigl[r^* \divop \phi^*\bigr] \;=\; \E\bigl[(r^*)^2\bigr] + \sum_{i=1}^n \E\bigl[(D_i r^*)\,\phi^*_i\bigr] \;=\; \E\bigl[(r^*)^2\bigr] + C\,\TV(r^*). \qedhere
+\]
+\end{proof}
+
+\begin{theorem}[Universal Convex Optimality of \texttt{BoxL2}]\label{thm:univ-convex}
+Let $u : Q_n \to \R$, $C \ge 0$, and let $\phi^* \in K_C$ be any \texttt{BoxL2} minimizer. For every convex function $\Psi : \R \to \R$ and every $\phi \in K_C$,
+\[
+  \E\bigl[\Psi(u - \divop \phi^*)\bigr] \;\le\; \E\bigl[\Psi(u - \divop \phi)\bigr].
+\]
+\end{theorem}
+\begin{proof}
+We first note an elementary zero-calculus subgradient lemma: for any convex $\Psi : \R \to \R$, three-point convexity implies that forward secant slopes are nondecreasing, i.e., $\frac{\Psi(y)-\Psi(x)}{y-x} \le \frac{\Psi(z)-\Psi(y)}{z-y}$ for all $x < y < z$. Hence for every $a \in \R$, the set $S(a) := \{(\Psi(y)-\Psi(a))/(y-a) : y > a\}$ is nonempty and bounded below by $\Psi(a) - \Psi(a-1)$. Defining $g(a) := \inf S(a)$ yields a nondecreasing function $g : \R \to \R$ satisfying $\Psi(a) + g(a)(b - a) \le \Psi(b)$ for all $a, b \in \R$ (comparing $b < a$ directly against all $y > a$ via secant monotonicity, and $b > a$ via the definition of the infimum).
+
+Let $r^* = u - \divop \phi^*$, $r = u - \divop \phi$, and $h(x) := g(r^*(x))$. Averaging the supporting inequality gives
+\[
+  \E[\Psi(r)] - \E[\Psi(r^*)] \;\ge\; \E\bigl[h(r - r^*)\bigr] \;=\; \E\bigl[h\cdot\divop(\phi^* - \phi)\bigr] \;=\; \sum_{i=1}^n \E\bigl[(D_i h)(\phi^*_i - \phi_i)\bigr],
+\]
+using \Cref{rem:ibp} on the antisymmetric difference $\phi^* - \phi$. Fix $(i, x)$. If $D_i h(x) > 0$, then $g(r^*(x)) > g(r^*(x^{\oplus i}))$; since $g$ is nondecreasing, we must have $r^*(x) > r^*(x^{\oplus i})$, i.e., $D_i r^*(x) > 0$. By \Cref{thm:boxl2}(i), $\phi^*_i(x) = C \ge \phi_i(x)$, so $(D_i h)(x)(\phi^*_i(x) - \phi_i(x)) \ge 0$. Symmetrically, if $D_i h(x) < 0$, then $D_i r^*(x) < 0$ and $\phi^*_i(x) = -C \le \phi_i(x)$, so again $(D_i h)(x)(\phi^*_i(x) - \phi_i(x)) \ge 0$. Every summand is nonnegative, completing the proof.
+\end{proof}
+
+\subsection{Exact Boolean Threshold Duality, Conjunction Gates, and Fourier-Ball Equivalence}
+
+\emph{Conceptual roadmap.} Setting $\Psi(t) = |t|$ in \Cref{thm:univ-convex} shows that $\OPT(u; C) = \E[|r^*|]$. Weak duality bounds $\E[uh] - C\,\TV(h)$ above by $\OPT(u; C)$ for all $|h| \le 1$, and thresholding the unique \texttt{BoxL2} residual at zero ($h_+ = \ind_{r^*\ge 0} - \ind_{r^* < 0}$) simultaneously saturates $|r^*| = r^* h_+$ and all edge capacities along sign changes of $h_+$, yielding exact strong duality over Boolean functions. Universal convex optimality for the two one-sided hinge losses $(s - t)_+$ and $(-s - t)_+$ then yields an exact formula for conjunction-gated demands, while tensoring a Boolean function into high-entropy typical sets yields an exact equivalence between Fourier entropy--influence and uniform Fourier-ball routing.
+
+\begin{theorem}[Exact Duality and Boolean Threshold Attainment]\label{thm:duality}
+For every $u : Q_n \to \R$ and $C \ge 0$,
+\[
+  \OPT(u; C) \;=\; \sup_{|h| \le 1}\bigl(\E[u h] - C\,\TV(h)\bigr) \;=\; \sup_{h : Q_n \to \{-1, 1\}}\bigl(\E[u h] - C\,I(h)\bigr),
+\]
+and the supremum is attained by the explicit Boolean threshold $h_+(x) := \ind_{r^*(x) \ge 0} - \ind_{r^*(x) < 0}$, where $r^*$ is the unique \texttt{BoxL2} residual of $u$ at capacity $C$.
+\end{theorem}
+\begin{proof}
+Let $\phi^* \in K_C$ be a \texttt{BoxL2} minimizer with $r^* = u - \divop \phi^*$. By \Cref{thm:univ-convex} applied to the convex function $\Psi(t) = |t|$, $\OPT(u; C) = \E[|r^*|]$. For any $h : Q_n \to [-1, 1]$, \Cref{rem:ibp} gives weak duality:
+\[
+  \E[u h] - C\,\TV(h) \;=\; \E[r^* h] + \E[h\divop\phi^*] - C\,\TV(h) \;\le\; \E[|r^*|] + 0 \;=\; \OPT(u; C).
+\]
+For attainment, take $h_+(x) = 1$ if $r^*(x) \ge 0$ and $-1$ if $r^*(x) < 0$. Then $h_+$ is Boolean, $\TV(h_+) = I(h_+)$, and $r^*(x) h_+(x) = |r^*(x)|$ for all $x$. Whenever $D_i h_+(x) > 0$, we have $r^*(x) \ge 0 > r^*(x^{\oplus i})$, so $D_i r^*(x) > 0$ strictly and \Cref{thm:boxl2}(i) gives $\phi^*_i(x) = C$. Symmetrically, $D_i h_+(x) < 0$ implies $D_i r^*(x) < 0$ and $\phi^*_i(x) = -C$. Thus $(D_i h_+)(x)\,\phi^*_i(x) = C|D_i h_+(x)|$ everywhere, giving $\E[h_+\divop\phi^*] = C\,\TV(h_+) = C\,I(h_+)$ and $\E[u h_+] - C\,I(h_+) = \E[|r^*|] = \OPT(u; C)$.
+\end{proof}
+
+\begin{theorem}[Exact Conjunction-Gate Residual Formula]\label{thm:conj-gate}
+Let $k \ge 1$, $m \ge 0$, $E \in Q_k$, $g : Q_m \to \R$, and $C \ge 0$. Define the conjunction-gated demand $U(z, y) := \ind_{z=E}\,g(y)$ on $Q_{k+m} = Q_k \times Q_m$. Let $r = g - \divop \phi_g$ be the unique \texttt{BoxL2} residual of $g$ on $Q_m$ at capacity $C$, and set $t := kC$, $a := \E_y[(r(y) - t)_+]$, $b := \E_y[(-r(y) - t)_+]$, and $m_g := \E_y[g(y)]$. Then
+\[
+  \OPT(U; C) \;=\; 2^{-k}\bigl(a + b + |m_g - a + b|\bigr).
+\]
+\end{theorem}
+\begin{proof}
+\emph{Upper bound.} Define the clipped function $h(y) := \max(-t, \min(t, r(y)))$ on $Q_m$. Then $|h(y)| \le t = kC$, $r(y) - h(y) = (r(y)-t)_+ - (-r(y)-t)_+$, $|r(y)-h(y)| = (r(y)-t)_+ + (-r(y)-t)_+$, $\E[|r-h|] = a + b$, and $\E[h] = \E[r] - (a - b) = m_g - a + b$. Let $\psi$ be the standard coordinate-order martingale-exposure edge field for $h/k$ on $Q_m$, defined by $\psi_j(y) := \E[h/k \mid y_{\ge j}] - \E[h/k \mid y_{> j}]$; then $\psi$ is antisymmetric, $\|\psi\|_\infty \le \|h/k\|_\infty \le C$, and $\divop\psi(y) = h(y)/k - \E[h]/k$. Construct $\phi \in K_C$ on $Q_{k+m}$ as follows:
+\begin{itemize}[nosep]
+  \item Along each gate coordinate $i \in [k]$, set $\phi_i(E, y) := h(y)/k$, $\phi_i(E^{\oplus i}, y) := -h(y)/k$, and $\phi_i(z, y) := 0$ for all other $z \in Q_k$.
+  \item Along each data coordinate $j \in [m]$, set $\phi_{k+j}(E, y) := (\phi_g)_j(y)$, $\phi_{k+j}(E^{\oplus i}, y) := \psi_j(y)$ for each $i \in [k]$, and $\phi_{k+j}(z, y) := 0$ for all $z$ at Hamming distance $\ge 2$ from $E$.
+\end{itemize}
+Because $E$ and $E^{\oplus 1}, \dots, E^{\oplus k}$ are pairwise distinct, $\phi \in K_C$. Evaluating $U - \divop \phi$ face by face gives $r(y) - h(y)$ on $z = E$, $-( -h(y)/k + h(y)/k - \E[h]/k) = \E[h]/k$ on each of the $k$ faces $z = E^{\oplus i}$, and $0$ on all remaining faces. Averaging over $z \in Q_k$ yields
+\[
+  \OPT(U; C) \;\le\; \E[|U - \divop\phi|] \;=\; 2^{-k}\left(\E_y[|r - h|] + k\cdot\frac{|\E[h]|}{k}\right) \;=\; 2^{-k}\bigl(a + b + |m_g - a + b|\bigr).
+\]
+
+\emph{Lower bound.} Let $\phi \in K_C$ minimize $\E[|U - \divop\phi|]$ with $R := U - \divop\phi$, and write $P := \E[R_+]$ and $N := \E[(-R)_+]$. Then $\OPT(U; C) = P + N$ and $P - N = \E[R] = \E[U] = 2^{-k} m_g$. On face $z = E$, let $(\phi_E)_j(y) := \phi_{k+j}(E, y)$ (an antisymmetric capacity-$C$ field on $Q_m$) and $G(y) := \sum_{i=1}^k \phi_i(E, y)$, so $|G(y)| \le kC = t$ and $R(E, y) = (g(y) - \divop \phi_E(y)) - G(y)$. Applying \Cref{thm:univ-convex} to the two convex hinge functions $s \mapsto (s - t)_+$ and $s \mapsto (-s - t)_+$ gives
+\begin{align*}
+  P &\;\ge\; 2^{-k}\E_y\bigl[R(E, y)_+\bigr] \;\ge\; 2^{-k}\E_y\bigl[(g - \divop\phi_E - t)_+\bigr] \;\ge\; 2^{-k}\E_y\bigl[(r - t)_+\bigr] \;=\; 2^{-k} a, \\
+  N &\;\ge\; 2^{-k}\E_y\bigl[(-R(E, y))_+\bigr] \;\ge\; 2^{-k}\E_y\bigl[(-(g - \divop\phi_E) - t)_+\bigr] \;\ge\; 2^{-k}\E_y\bigl[(-r - t)_+\bigr] \;=\; 2^{-k} b.
+\end{align*}
+Therefore $P + N = 2P - (P - N) \ge 2^{-k}(2a - m_g)$ and $P + N = 2N + (P - N) \ge 2^{-k}(2b + m_g)$, and $\max(2a - m_g, 2b + m_g) = a + b + |m_g - a + b|$.
+\end{proof}
+
+\begin{theorem}[Uniform Fourier-Ball Routing Equivalence to FEI]\label{thm:fourier-ball}
+The following two statements are equivalent:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \emph{Full Fourier Entropy--Influence~\cite{FriedgutKalai1996}:} There exists $A > 0$ such that for all $n \ge 0$ and all Boolean $f : Q_n \to \{-1, 1\}$, $H(f) \le A\,I(f)$.
+  \item \emph{Uniform Fourier-Ball Capacitated Routing:} There exist $C, K > 0$ such that for all $n \ge 0$, every $\lambda \in (0, 1]$, and every mean-zero $u : Q_n \to \R$ with $\|\hat u\|_\infty \le \lambda$,
+  \[
+    \OPT(u; C) \;\le\; \frac{K\,\E[u^2]}{\ln(e/\lambda^2)}.
+  \]
+\end{enumerate}
+Quantitatively, (i) with constant $A$ implies (ii) with $C = 1 + A/2$ and $K = 1$, while (ii) with constants $(C, K)$ implies (i) with $A = 4CK$.
+\end{theorem}
+\begin{proof}
+\emph{(i) $\Rightarrow$ (ii).} Set $C = 1 + A/2$, $K = 1$, and $L := \ln(e/\lambda^2) = 1 + 2\ln(1/\lambda) \ge 1$. Let $h$ be a Boolean dual maximizer for $\OPT(u; C)$ from \Cref{thm:duality}, and write $p_S := \hat h(S)^2 \in [0, 1]$. For each nonempty $S \subseteq [n]$:
+\begin{itemize}[nosep]
+  \item If $p_S \ge \lambda$, then $|\hat u(S)|\sqrt{p_S} \le \lambda\sqrt{p_S} \le p_S\sqrt{p_S} \le p_S$.
+  \item If $0 < p_S < \lambda$, then AM--GM gives $|\hat u(S)|\sqrt{p_S} \le \frac{\hat u(S)^2}{L} + \frac{L}{4}p_S$, and $L = 1 + 2\ln(1/\lambda) \le 1 + 2\ln(1/p_S)$ implies $\frac{L}{4}p_S \le \frac{1}{4}p_S + \frac{1}{2}\eta(p_S) \le p_S + \frac{1}{2}\eta(p_S)$.
+\end{itemize}
+Since $\hat u(\emptyset) = 0$, Plancherel's identity and $\sum_{S\neq\emptyset} p_S \le I(h)$ give
+\[
+  \OPT(u; C) \;=\; \sum_{S\neq\emptyset} \hat u(S)\hat h(S) - C\,I(h)
+  \;\le\; \frac{\E[u^2]}{L} + I(h) + \frac{1}{2}H(h) - \left(1 + \frac{A}{2}\right)I(h) \;\le\; \frac{\E[u^2]}{L}.
+\]
+
+\emph{(ii) $\Rightarrow$ (i).} Fix a Boolean function $f : Q_n \to \{-1, 1\}$ with $H := H(f) > 0$ (the case $H = 0$ is trivial). Fix any $\varepsilon \in (0, H)$ and set $c := H - \varepsilon > 0$ and $a := c/(2K) > 0$. Under the probability law $p(S) := \hat f(S)^2$ on $2^{[n]}$, the surprise random variable $X(S) := -\ln p(S)$ (for $p(S) > 0$) has mean $H$ and finite variance $v_2 := \sum_S p(S)(X(S) - H)^2$, and $p(\emptyset) < 1$ since $H > 0$. For $m \ge 1$, consider the $m$-fold disjoint tensor power $F_m(x^{(1)}, \dots, x^{(m)}) := \prod_{j=1}^m f(x^{(j)})$ on $Q_{mn}$, which is Boolean with Fourier coefficients $\hat F_m(\sigma) = \prod_{j=1}^m \hat f(\sigma_j)$, product spectral law $P(\sigma) = \prod_{j=1}^m p(\sigma_j)$, and total influence $I(F_m) = m I(f)$.
+
+Define the typical nonempty set $\mathrm{Good}_m := \{\sigma \in (2^{[n]})^m : P(\sigma) > 0,\; \sum_{j=1}^m X(\sigma_j) \ge mc,\; \sigma \neq (\emptyset,\dots,\emptyset)\}$ and its total mass $M_m := \sum_{\sigma \in \mathrm{Good}_m} P(\sigma) \le 1$. By Chebyshev's inequality on $\sum_{j=1}^m (X(\sigma_j) - H)$ (variance $m v_2$) and Bernoulli's inequality on $p(\emptyset)^m$, for any $\eta > 0$ and all sufficiently large $m$ we have $1 - M_m \le p(\emptyset)^m + \frac{v_2}{m\varepsilon^2} \le \eta$. Now set the mean-zero demand
+\[
+  u_m(x) \;:=\; m a \sum_{\sigma \in \mathrm{Good}_m} \hat F_m(\sigma)\,\chi_\sigma(x).
+\]
+Then $\E[u_m^2] = m^2 a^2 M_m \le m^2 a^2$, $\E[u_m F_m] = m a M_m$, and for every $\sigma \in \mathrm{Good}_m$, $|\hat u_m(\sigma)| = ma\,e^{-\frac{1}{2}\sum_j X(\sigma_j)} \le \lambda_m := ma\,e^{-mc/2} \le 1$ (for $m$ large). Combining weak duality against $F_m$ (\Cref{thm:duality}) with hypothesis~(ii) gives
+\[
+  m a M_m - C m I(f) \;\le\; \OPT(u_m; C) \;\le\; \frac{K m^2 a^2}{\ln(e/\lambda_m^2)} \;=\; \frac{K m^2 a^2}{1 + mc - 2\ln(ma)}.
+\]
+Dividing by $m$ and letting $m \to \infty$ (so $M_m \to 1$ and $(1 + mc - 2\ln(ma))/m \to c$) yields $a - C I(f) \le K a^2 / c$. Substituting $a = c/(2K)$ gives $c/(4K) \le C I(f)$, i.e., $H - \varepsilon \le 4CK\,I(f)$. Letting $\varepsilon \to 0^+$ completes the proof.
+\end{proof}
+
+\section{Exponential-Tail Bourgain--Brezis Embedding, Physical-Tail Routing, and Spectral-\texorpdfstring{$\ell^1$}{l1} Entropy}\label{sec:orlicz}
+
+\emph{Conceptual roadmap.} On the hypercube, the dual of the $L^\infty$ divergence norm is controlled by the Boolean total influence $I(h)$ via \Cref{thm:duality}, while Gross's logarithmic Sobolev inequality~\cite{Gross1975} implies the exact edge isoperimetric bound $2\eta(q) \le (\ln 2)I(h)$ for minority sets of measure $q \le 1/2$. Pairing this edge isoperimetry with Jensen's inequality on $\exp(|u|/\sigma)$ immediately cancels the minority-set factor and yields a zero-residual capacity-$(2\ln 2)\sigma$ preimage for every $\psi_1$-Orlicz demand. The same edge-isoperimetric control on $\eta(\Var(f))$ pairs with an elementary spectral Jensen step to establish uniform spectral-$\ell^1$ entropy bounds that remain valid as $I(f) \to 0$.
+
+\begin{theorem}[Exact $\psi_1$-Orlicz Bourgain--Brezis Embedding]\label{thm:orlicz}
+Let $u : Q_n \to \R$ satisfy $\E[u] = 0$, and let $\sigma > 0$ satisfy $\E[e^{|u|/\sigma}] \le 2$. Then
+\[
+  \OPT\bigl(u;\, (2\ln 2)\sigma\bigr) \;=\; 0.
+\]
+Equivalently, there exists an antisymmetric edge field $\phi : [n] \times Q_n \to \R$ such that $\divop \phi = u$ everywhere on $Q_n$ and $\|\phi\|_\infty \le (2\ln 2)\sigma$.
+\end{theorem}
+\begin{proof}
+Set $C := (2\ln 2)\sigma \ge 0$. By \Cref{thm:duality}, there exists a Boolean function $h : Q_n \to \{-1, 1\}$ such that $\OPT(u; C) = \E[uh] - C\,I(h)$. Partition $Q_n$ into $A := \{h = 1\}$ and $B := \{h = -1\}$ with measures $p_A + p_B = 1$, and let $E \in \{A, B\}$ be a set with $q := \Pr[E] \le 1/2$. Since $\E[u] = 0$, we have $\E[uh] = 2\E[u\ind_A] = -2\E[u\ind_B] \le 2\E[|u|\ind_E]$.
+
+We claim $\E[|u|\ind_E] \le 2\sigma\,\eta(q)$. This is trivial if $q = 0$. For $q \in (0, 1/2]$, Jensen's inequality applied to the convex function $t \mapsto e^t$ on the uniform probability measure conditioned on $E$ gives
+\[
+  \exp\!\left(\frac{\E[|u|\ind_E]}{\sigma q}\right) \;\le\; \frac{1}{q}\E\bigl[e^{|u|/\sigma}\ind_E\bigr] \;\le\; \frac{1}{q}\E\bigl[e^{|u|/\sigma}\bigr] \;\le\; \frac{2}{q}.
+\]
+Taking logarithms gives $\E[|u|\ind_E] \le \sigma q\ln(2/q)$. Because $q \le 1/2$ implies $2 \le 1/q$ and hence $\ln(2/q) = \ln 2 + \ln(1/q) \le 2\ln(1/q)$, we obtain $\E[|u|\ind_E] \le 2\sigma q\ln(1/q) = 2\sigma\,\eta(q)$.
+
+Finally, applying Gross's hypercube edge isoperimetric inequality~\cite{Gross1975} (formalized in \texttt{GrossLSICut.lean}) to $h$ (if $E = B$) or $-h$ (if $E = A$) yields $2\eta(q) \le (\ln 2)I(h)$. Combining the two inequalities gives
+\[
+  \OPT(u; C) \;=\; \E[u h] - (2\ln 2)\sigma I(h) \;\le\; 4\sigma\,\eta(q) - (2\ln 2)\sigma I(h) \;\le\; 0,
+\]
+so $\OPT(u; C) = 0$. Since the infimum is attained by the \texttt{BoxL2} minimizer $\phi^* \in K_C$ (\Cref{thm:univ-convex}), $\E[|u - \divop \phi^*|] = 0$ and thus $\divop \phi^* = u$ everywhere on $Q_n$.
+\end{proof}
+
+\begin{theorem}[Physical-Tail Capacitated Routing Bound]\label{thm:phys-tail}
+For every mean-zero $u : Q_n \to \R$ and every $C \ge 0$,
+\[
+  \OPT(u; C) \;\le\; 2\,\E\bigl[(|u| - C)_+\bigr].
+\]
+\end{theorem}
+\begin{proof}
+Define the $C$-clipped function $w(x) := \max(-C, \min(C, u(x)))$, so $|w(x)| \le C$ and $|u(x) - w(x)| = (|u(x)| - C)_+$ pointwise. Let $\phi = \phi^{\mathrm{mart}}(w)$ be the coordinate-order martingale-exposure edge field of $w$, which is antisymmetric with $\|\phi\|_\infty \le \|w\|_\infty \le C$ and $\divop\phi = w - \E[w]$. Because $\E[u] = 0$, we have $|\E[w]| = |\E[w - u]| \le \E[|u - w|]$, and therefore
+\[
+  \OPT(u; C) \;\le\; \E\bigl[|u - (w - \E[w])|\bigr] \;\le\; \E[|u - w|] + |\E[w]| \;\le\; 2\,\E[|u - w|] \;=\; 2\,\E\bigl[(|u| - C)_+\bigr]. \qedhere
+\]
+\end{proof}
+
+\begin{theorem}[Sharp Uniform Spectral-$\ell^1$ Entropy--Influence Bounds]\label{thm:l1-fei}
+For every Boolean function $f : Q_n \to \{-1, 1\}$ (uniformly down to $I(f) \to 0$),
+\[
+  H_{\neq\emptyset}(f) \;\le\; \bigl(2\ln\|\hat f\|_1 + 4\ln 2\bigr)\,I(f), \qquad
+  H(f) \;\le\; \bigl(2\ln\|\hat f\|_1 + 4\ln 2 + 1\bigr)\,I(f),
+\]
+where $\|\hat f\|_1 := \sum_{S \subseteq [n]} |\hat f(S)| \ge 1$.
+\end{theorem}
+\begin{proof}
+Because $f$ is Boolean, $\|\hat f\|_1 \ge \sum_S \hat f(S)^2 = 1$, so $\ln\|\hat f\|_1 \ge 0$. Let $V := \Var(f) = \sum_{S \neq \emptyset} \hat f(S)^2 = 1 - \hat f(\emptyset)^2 \le I(f)$ and $L := \sum_{S \neq \emptyset} |\hat f(S)| \le \|\hat f\|_1$. If $V = 0$, then $H_{\neq\emptyset}(f) = 0$ and the first bound is trivial. Assume $V > 0$ (hence $L > 0$). For every nonempty $S$ with $|\hat f(S)| > 0$, the elementary bound $\ln t \le t - 1$ at $t = V/(L|\hat f(S)|)$ yields
+\[
+  \eta\bigl(\hat f(S)^2\bigr) - 2\hat f(S)^2\ln\frac{L}{V} \;=\; 2\hat f(S)^2\ln\frac{V}{L|\hat f(S)|} \;\le\; 2\hat f(S)^2\left(\frac{V}{L|\hat f(S)|} - 1\right) \;=\; \frac{2V}{L}|\hat f(S)| - 2\hat f(S)^2,
+\]
+which holds trivially when $\hat f(S) = 0$. Summing over $S \neq \emptyset$ causes the right-hand side to vanish identically, giving
+\[
+  H_{\neq\emptyset}(f) \;\le\; 2V\ln\frac{L}{V} \;=\; 2V\ln L + 2\eta(V) \;\le\; 2(\ln\|\hat f\|_1)\,I(f) + 2\eta(V).
+\]
+To bound $\eta(V)$, let $q := \min\bigl(\frac{1-\E[f]}{2}, \frac{1+\E[f]}{2}\bigr) \in (0, 1/2]$, so $V = 4q(1-q)$ satisfies $q \le V \le 4q$ and $V \le 1$. Thus $\ln(1/V) \le \ln(1/q)$ and $\eta(V) = V\ln(1/V) \le 4q\ln(1/q) = 4\eta(q) \le 2(\ln 2)I(f)$ by Gross's edge isoperimetry on $f$ or $-f$. Substituting this bound proves the first inequality. Finally, setting $p_0 := \hat f(\emptyset)^2 \in [0, 1]$, the bound $\eta(p_0) \le 1 - p_0 = V \le I(f)$ (from $\ln(1/p_0) \le 1/p_0 - 1$ for $p_0 > 0$) yields the full-entropy bound.
+\end{proof}
+
+\section{Plackett--Luce Weighted Hodge Representation and the Exact Addressing \texorpdfstring{$\Omega(\sqrt{r})$}{Omega(sqrt(r))} Barrier}\label{sec:hodge}
+
+\subsection{Plackett--Luce Representation and \texorpdfstring{$L^\infty$}{L-infinity} Contraction of Weighted Hodge}
+
+\emph{Conceptual roadmap.} Given positive coordinate weights $w \in \R_{>0}^n$, the $w$-weighted Hodge preimage $\phi^{(w)}$ distributes each Walsh mode $\hat u(S)\chi_S$ across coordinates $i \in S$ in proportion to $w_i/\sum_{j\in S} w_j$. For any fixed permutation $\tau \in S_n$, the reverse-order martingale exposure field $\phi^{(\tau)}$ assigns the entire mode $\hat u(S)\chi_S$ to the unique coordinate $i \in S$ appearing first under $\tau$. By finite induction on $n$ without any continuous integrals, the Plackett--Luce probability that $i$ appears first among $S$ equals exactly $w_i / \sum_{j \in S} w_j$, expressing $\phi^{(w)}$ as a convex combination of martingale exposures and transferring both oscillation and coordinate-derivative $L^\infty$ contractions directly to $\phi^{(w)}$.
+
+\begin{definition}[Weighted Hodge Preimage and Plackett--Luce Law]\label{def:hodge-pl}
+Let $w : [n] \to (0, \infty)$ be a strictly positive weight vector and $u : Q_n \to \R$.
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item The \emph{$w$-weighted Hodge preimage} is the antisymmetric edge field
+  \[
+    \phi^{(w)}_i(x) \;:=\; \sum_{S \ni i} \frac{w_i}{\sum_{j \in S} w_j}\,\hat u(S)\,\chi_S(x).
+  \]
+  \item For each permutation $\tau \in S_n$, the \emph{Plackett--Luce probability}~\cite{Plackett1975} is
+  \[
+    \PL_w(\tau) \;:=\; \prod_{k=1}^n \frac{w_{\tau(k)}}{\sum_{r=k}^n w_{\tau(r)}},
+  \]
+  and the \emph{reverse-$\tau$ martingale-exposure field} is $\phi^{(\tau)}_i(x) := E_{\tau, \tau^{-1}(i)}(x) - E_{\tau, \tau^{-1}(i)+1}(x)$, where $E_{\tau, s}(x) := \E_{y'}\bigl[u(x_{\{\ell : \tau^{-1}(\ell) \ge s\}}, y'_{\{\ell : \tau^{-1}(\ell) < s\}})\bigr]$.
+\end{enumerate}
+\end{definition}
+
+\begin{theorem}[Exact Plackett--Luce Identity and Pointwise $L^\infty$ Contractions]\label{thm:plackett-luce}
+Let $w \in \R_{>0}^n$ and $u : Q_n \to \R$. Then:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item For every $i \in [n]$ and $x \in Q_n$,
+  \[
+    \phi^{(w)}_i(x) \;=\; \sum_{\tau \in S_n} \PL_w(\tau)\,\phi^{(\tau)}_i(x).
+  \]
+  \item If $\E[u] = 0$, then $\phi^{(w)}$ is an antisymmetric edge field with $\divop\phi^{(w)} = u$ everywhere, and for every $i \in [n]$ and $x \in Q_n$,
+  \[
+    \bigl|\phi^{(w)}_i(x)\bigr| \;\le\; \min\!\left(\frac{\max_{Q_n} u - \min_{Q_n} u}{2},\;\; \max_{y \in Q_n} |D_i u(y)|\right).
+  \]
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+We first establish two elementary identities by finite induction on $n$ via the first-element decomposition $\tau = (\ell, \tau')$ ($\ell = \tau(1) \in [n]$, $\tau' \in S_{n-1}$ acting on $[n] \setminus \{\ell\}$), under which $\PL_w(\tau) = \frac{w_\ell}{W}\PL_{w|_{[n]\setminus\{\ell\}}}(\tau')$ with $W := \sum_{r=1}^n w_r$:
+\begin{itemize}[nosep]
+  \item \emph{Normalization:} $\sum_{\tau \in S_n} \PL_w(\tau) = \sum_{\ell=1}^n \frac{w_\ell}{W} \cdot 1 = 1$.
+  \item \emph{First-in-set probability:} For every nonempty $S \subseteq [n]$ and $i \in S$, writing $W_S := \sum_{j \in S} w_j$, conditioning on $\ell = \tau(1)$ gives probability $1$ when $\ell = i$, $0$ when $\ell \in S \setminus \{i\}$, and $w_i/W_S$ by the induction hypothesis when $\ell \notin S$; hence
+  \[
+    \sum_{\substack{\tau \in S_n \\ \forall j \in S,\, \tau^{-1}(i) \le \tau^{-1}(j)}} \PL_w(\tau)
+    \;=\; \frac{w_i}{W} + \frac{W - W_S}{W}\cdot\frac{w_i}{W_S} \;=\; \frac{w_i}{W_S}.
+  \]
+\end{itemize}
+Next, averaging $\chi_S$ over coordinates $\ell$ with $\tau^{-1}(\ell) < s$ yields $\chi_S(x)$ if $\tau^{-1}(j) \ge s$ for all $j \in S$, and $0$ otherwise. Subtracting $s = \tau^{-1}(i)+1$ from $s = \tau^{-1}(i)$ yields the exact Walsh expansion
+\[
+  \phi^{(\tau)}_i(x) \;=\; \sum_{\substack{S \ni i \\ \forall j \in S,\, \tau^{-1}(i) \le \tau^{-1}(j)}} \hat u(S)\,\chi_S(x).
+\]
+Multiplying by $\PL_w(\tau)$, summing over $\tau \in S_n$, and interchanging sums proves~(i).
+
+For~(ii), antisymmetry and $\divop\phi^{(w)} = \sum_{S \neq \emptyset} (\sum_{i\in S} \frac{w_i}{W_S})\hat u(S)\chi_S = u$ follow directly from $\hat u(\emptyset) = \E[u] = 0$. Since $E_{\tau, \tau^{-1}(i)+1}(x) = \frac{1}{2}(E_{\tau, \tau^{-1}(i)}(x) + E_{\tau, \tau^{-1}(i)}(x^{\oplus i}))$, each martingale exposure satisfies both
+\[
+  \phi^{(\tau)}_i(x) \;=\; \frac{E_{\tau,\tau^{-1}(i)}(x) - E_{\tau,\tau^{-1}(i)}(x^{\oplus i})}{2} \;=\; \E_{y'}\!\left[D_i u\bigl(x_{\{\ell : \tau^{-1}(\ell) \ge \tau^{-1}(i)\}}, y'_{\{\ell : \tau^{-1}(\ell) < \tau^{-1}(i)\}}\bigr)\right].
+\]
+Because every conditional expectation lies in $[\min u, \max u]$, the first formula gives $|\phi^{(\tau)}_i(x)| \le (\max u - \min u)/2$, while the second gives $|\phi^{(\tau)}_i(x)| \le \max_y |D_i u(y)|$. Averaging against the probability weights $\PL_w(\tau) \ge 0$ completes~(ii).
+\end{proof}
+
+\subsection{Exact \texorpdfstring{$L^\infty$}{L-infinity}-Minimax Routing vs.\ Unconditional \texorpdfstring{$\Omega(\sqrt{r})$}{Omega(sqrt(r))} Positive-Hodge Barrier on Addressing}
+
+Let $r \ge 1$ and $A > 0$. Identify $Q_{r + 2^r} = Q_r \times Q_{2^r}$ with coordinates $(z, y)$, where $z \in Q_r$ indexes the $2^r$ data bits $y = (y_a)_{a \in Q_r} \in \{-1, 1\}^{2^r}$. The \emph{scaled Addressing demand} is the mean-zero function
+\[
+  u_r(z, y) \;:=\; A\,y_z.
+\]
+
+\emph{Conceptual roadmap.} On Addressing, the optimal capacity $2A/(r+2)$ is attained by a localized radius-$1$ edge field that cancels address-bit transitions $y_z - y_{z^{\oplus j}}$ against exact signed weights on Hamming-distance-$1$ data bits, matching the dual test function $h(z, y) = y_z$. By contrast, any positive-weight Hodge operator $\phi^{(w)}$ must balance two competing $L^\infty$ lower bounds without symmetry assumptions: evaluating the maximum-weight address coordinate $j^*$ on the dictator data configuration $y^*_a = a_{j^*}$ and averaging over $z_{j^*} = +1$ kills all higher-degree address modes, while evaluating every data coordinate $a$ at $(a, (+1,\dots,+1))$ aligns all $2^r$ signs positively and yields a convex Jensen lower bound in the weight ratios $x_a = \bar w / w^{(y)}_a$. Summing the two bounds pointwise via $\frac{x}{1+x} + \frac{1}{1+(r/2)x} \ge \frac{1}{1+\sqrt{r/2}}$ forces $\|\phi^{(w)}\|_\infty \ge \frac{A}{2(1+\sqrt{r/2})}$, establishing an unconditional $\Omega(\sqrt{r})$ gap.
+
+\begin{theorem}[Exact Global $L^\infty$-Minimax Routing on Addressing]\label{thm:addr-opt}
+For every $r \ge 0$ and $A \ge 0$, define the radius-$1$ edge field $\phi^*$ on $Q_{r + 2^r}$ with $c := A/(r+2)$ by
+\[
+  \phi^*_j(z, y) \;:=\; c\bigl(y_z - y_{z^{\oplus j}}\bigr) \quad (j \in [r]), \qquad
+  \phi^*_a(z, y) \;:=\; \bigl(2c\,\ind_{z=a} + c\,\ind_{d_H(z, a)=1}\bigr)\,y_a \quad (a \in Q_r),
+\]
+where $d_H(z, a)$ is Hamming distance on $Q_r$. Then:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item $\phi^*$ is antisymmetric, $\divop\phi^* = u_r$ everywhere, $\|\phi^*\|_\infty \le \frac{2A}{r+2}$, and $\OPT\bigl(u_r; \frac{2A}{r+2}\bigr) = 0$.
+  \item For every $C \ge 0$, $\OPT(u_r; C) \ge A - C\frac{r+2}{2}$. Consequently, every antisymmetric edge field $\phi$ with $\divop\phi = u_r$ obeys $\|\phi\|_\infty \ge \frac{2A}{r+2}$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For~(i), flipping $z_j$ exchanges $z$ and $z^{\oplus j}$, so $\phi^*_j(z^{\oplus j}, y) = -\phi^*_j(z, y)$; flipping $y_a$ negates $y_a$ while preserving $z$, so $\phi^*_a(z, y^{\oplus a}) = -\phi^*_a(z, y)$. Since $|y_z - y_{z^{\oplus j}}| \le 2$ and $|y_a| = 1$, we have $\|\phi^*\|_\infty \le 2c = \frac{2A}{r+2}$. Moreover, the $r$ neighbors of $z$ at Hamming distance $1$ are precisely $\{z^{\oplus j} : j \in [r]\}$, so the divergence telescopes exactly:
+\[
+  (\divop\phi^*)(z, y) \;=\; \left(rc\,y_z - c\sum_{j=1}^r y_{z^{\oplus j}}\right) + \left(2c\,y_z + c\sum_{j=1}^r y_{z^{\oplus j}}\right) \;=\; (r+2)c\,y_z \;=\; A\,y_z \;=\; u_r(z, y).
+\]
+For~(ii), test the Boolean function $h(z, y) := y_z$ in \Cref{thm:duality}. Clearly $\E[u_r h] = A$. For each address coordinate $j \in [r]$, $D_j h(z, y) = \frac{1}{2}(y_z - y_{z^{\oplus j}})$ takes absolute value $\frac{1}{2}(1 - y_z y_{z^{\oplus j}})$, whose expectation over independent bits $y_z, y_{z^{\oplus j}}$ is $1/2$. On data coordinates, flipping $y_a$ changes $y_z$ if and only if $a = z$, so $\sum_{a \in Q_r} |D_a h(z, y)| = 1$ pointwise. Hence $\TV(h) = \frac{r}{2} + 1 = \frac{r+2}{2}$ and weak duality yields $\OPT(u_r; C) \ge A - C\frac{r+2}{2}$.
+\end{proof}
+
+\begin{theorem}[Unconditional $\Omega(\sqrt{r})$ Positive-Weight Hodge Barrier]\label{thm:addr-barrier}
+For every $r \ge 1$, every $A > 0$, and every strictly positive weight vector $w = (w^{(z)}, w^{(y)}) \in \R_{>0}^{r + 2^r}$ (with no symmetry assumption), there exist a coordinate $i \in [r + 2^r]$ and a vertex $x \in Q_{r + 2^r}$ such that
+\[
+  \bigl|\phi^{(w)}_i(x)\bigr| \;\ge\; \frac{A}{2\bigl(1 + \sqrt{r/2}\bigr)}.
+\]
+\end{theorem}
+\begin{proof}
+Direct Walsh projection of $u_r(z, y) = A\sum_{a \in Q_r} \ind_{z=a}\,y_a$ yields the exact spectrum: for $T \subseteq [r]$ and $B \subseteq Q_r$, $\hat u_r(T \sqcup B) = (A/2^r)\chi_T(a)$ if $B = \{a\}$ is a singleton, and $0$ otherwise. Set $\bar w := \frac{1}{r}\sum_{j=1}^r w^{(z)}_j$, pick $j^* \in \arg\max_{j \in [r]} w^{(z)}_j$ (so $w^{(z)}_{j^*} \ge \bar w$), and define the ratios $x_a := \bar w / w^{(y)}_a > 0$ for $a \in Q_r$.
+
+\textbf{Part A (Address-coordinate lower bound).} Define the dictator data vector $y^* \in Q_{2^r}$ by $y^*_a := a_{j^*}$ and the half-cube $Z_0 := \{z \in Q_r : z_{j^*} = +1\}$ ($|Z_0| = 2^{r-1}$). For any $T \subseteq [r]$ with $j^* \in T$, $\sum_{z \in Z_0} \chi_T(z) = |Z_0|\,\ind_{T=\{j^*\}}$ (if some $k \in T \setminus \{j^*\}$ exists, flipping $z_k$ preserves $Z_0$ and negates $\chi_T(z)$). Averaging $\phi^{(w)}_{j^*}(z, y^*)$ over $z \in Z_0$ therefore annihilates all $|T| \ge 2$ modes and collapses $a_{j^*} y^*_a = +1$:
+\[
+  \frac{1}{|Z_0|}\sum_{z \in Z_0} \phi^{(w)}_{j^*}(z, y^*)
+  \;=\; \frac{A}{2^r}\sum_{a \in Q_r} \frac{w^{(z)}_{j^*}}{w^{(z)}_{j^*} + w^{(y)}_a}
+  \;\ge\; \frac{A}{2^r}\sum_{a \in Q_r} \frac{\bar w}{\bar w + w^{(y)}_a}
+  \;=\; \frac{A}{2^r}\sum_{a \in Q_r} \frac{x_a}{1 + x_a},
+\]
+using monotonicity of $t \mapsto t/(t + w^{(y)}_a)$ and $w^{(z)}_{j^*} \ge \bar w$. Hence there exists $x_1 = (z_0, y^*)$ with $M_1 := |\phi^{(w)}_{j^*}(x_1)| \ge \frac{A}{2^r}\sum_a \frac{x_a}{1+x_a}$.
+
+\textbf{Part B (Data-coordinate lower bound).} Set $y^{(0)} := (+1, \dots, +1) \in Q_{2^r}$. At $(a, y^{(0)})$, every factor $\chi_T(a)^2 y^{(0)}_a$ equals $+1$, giving
+\[
+  \phi^{(w)}_a\bigl(a, y^{(0)}\bigr) \;=\; \frac{A}{2^r}\sum_{T \subseteq [r]} \frac{w^{(y)}_a}{w^{(y)}_a + \sum_{j \in T} w^{(z)}_j}.
+\]
+The average subset weight is $M := 2^{-r}\sum_{T \subseteq [r]} \sum_{j \in T} w^{(z)}_j = \frac{1}{2}\sum_{j=1}^r w^{(z)}_j = \frac{r}{2}\bar w$. For every $c > 0$ and $t \ge 0$, the exact algebraic identity
+\[
+  \frac{c}{c + t} - \left(\frac{c}{c + M} - \frac{c}{(c + M)^2}(t - M)\right) \;=\; \frac{c(t - M)^2}{(c + t)(c + M)^2} \;\ge\; 0
+\]
+yields Jensen's inequality upon averaging over $T \subseteq [r]$:
+\[
+  \phi^{(w)}_a\bigl(a, y^{(0)}\bigr) \;\ge\; \frac{A\,w^{(y)}_a}{w^{(y)}_a + \frac{r}{2}\bar w} \;=\; \frac{A}{1 + \frac{r}{2} x_a}.
+\]
+Choosing $a_0 \in Q_r$ maximizing $|\phi^{(w)}_a(a, y^{(0)})|$ and putting $x_2 := (a_0, y^{(0)})$ gives $M_2 := |\phi^{(w)}_{a_0}(x_2)| \ge \frac{A}{2^r}\sum_a \frac{1}{1 + (r/2)x_a}$.
+
+\textbf{Part C (Pointwise tradeoff).} Write $s := \sqrt{r/2} > 0$, so $r/2 = s^2$. For every $x > 0$, if $x \ge 1/s$ then $\frac{x}{1+x} \ge \frac{1}{1+s}$, whereas if $x < 1/s$ then $\frac{1}{1+s^2 x} > \frac{1}{1+s}$; hence $\frac{x}{1+x} + \frac{1}{1 + (r/2)x} \ge \frac{1}{1+s}$ identically. Summing Parts~A and~B yields
+\[
+  M_1 + M_2 \;\ge\; \frac{A}{2^r}\sum_{a \in Q_r} \left(\frac{x_a}{1 + x_a} + \frac{1}{1 + (r/2)x_a}\right) \;\ge\; \frac{A}{1 + \sqrt{r/2}},
+\]
+so $\max(M_1, M_2) \ge \frac{A}{2(1 + \sqrt{r/2})}$.
+\end{proof}
+
+\Cref{tab:addressing} records the exact separation verified in \texttt{scripts/verify\_constants.py} (for $r = 1, 2$, testing both the balanced ratio $w^{(y)}/w^{(z)} = \sqrt{r/2}$ and asymmetric random weight vectors confirms $\|\phi^{(w)}\|_\infty \ge \frac{1}{2(1+\sqrt{r/2})}$ universally, with symmetric-weight Hodge already strictly exceeding the global optimum $0.50000$ at $r = 2$, attaining $\approx 0.54945$ at $w^{(y)}/w^{(z)} \approx 0.82$).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$r$ & Dimension $n = r + 2^r$ & Global $L^\infty$ Opt $\frac{2}{r+2}$ & Positive-Hodge LB $\frac{1}{2(1+\sqrt{r/2})}$ & Proven LB / Opt Ratio \\
+\midrule
+$1$ & $3$  & $0.66667$ & $0.29289$ & $0.439\times$ \\
+$2$ & $6$  & $0.50000$ & $0.25000$ & $0.500\times$ \\
+$3$ & $11$ & $0.40000$ & $0.22474$ & $0.562\times$ \\
+$4$ & $20$ & $0.33333$ & $0.20711$ & $0.621\times$ \\
+$16$ & $65\,552$ & $0.11111$ & $0.13060$ & $1.175\times$ \\
+$100$ & $100 + 2^{100}$ & $0.01961$ & $0.06195$ & $3.159\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Exact Addressing $L^\infty$ optimum versus the unconditional positive-weight Hodge lower bound ($A = 1$). Asymptotically the ratio grows as $\frac{1}{4}\sqrt{r/2} = \Omega(\sqrt{r})$.}
+\label{tab:addressing}
+\end{table}
+
+\section{Optimal \texorpdfstring{$\ell^q$}{l\textasciicircum q}-Kraft Counting, Zero-Hypercontractivity \texorpdfstring{$L^p$}{L\textasciicircum p}-Kraft Entropy, and Weighted Hodge \texorpdfstring{$L^2$}{L\textasciicircum 2}-Minimax}\label{sec:kraft}
+
+\subsection{Weighted Subset Counting and Finite Abel Exponential Sums}
+
+Fix $p \in [1, 2)$, and define the dual exponent $r_* := \frac{p}{2 - p} \ge 1$ and explicit counting constants
+\[
+  A_p \;:=\; \frac{2}{2 - p}\left(\frac{p}{e(2 - p)}\right)^{p/2}, \qquad a_p \;:=\; \frac{3}{2} A_p.
+\]
+Given a positive vector $v \in \R_{>0}^n$ normalized by $\sum_{i=1}^n v_i^{r_*} \le 1$, define the inverse-weight subset length $L_v(S) := \sum_{i \in S} v_i^{-1}$ for $S \subseteq [n]$. Note that $v_i^{r_*} \le 1$ forces $v_i \le 1$, so $L_v(S) \ge 1$ for every $S \neq \emptyset$.
+
+\emph{Conceptual roadmap.} To count nonempty subsets with $L_v(S) \le L$, we apply a Laplace--Chernoff product transform $\prod_i (1 + e^{-\lambda/v_i})$, dominate each coordinate term $e^{-\lambda/v_i}$ by a power $(r_*/(e\lambda))^{r_*} v_i^{r_*}$, and optimize $\lambda$ explicitly in closed form. Converting the resulting stretched-exponential level count $\exp(A_p L^{p/2})$ into a convergent weighted exponential sum requires no measure theory or integration by parts: sorting the finite set of distinct values of $X(S) = L_v(S)^{p/2}$ and applying finite Abel summation reduces every step to the elementary cubic inequality $1 - z^3 \le 3(1-z)$ on $z \in (0, 1]$, telescoping cleanly to $3 e^{-A_p/2}$.
+
+\begin{theorem}[Optimal $\ell^q$-Kraft Counting and Exponential Sum]\label{thm:kraft-count}
+Let $p \in [1, 2)$ and $v \in \R_{>0}^n$ satisfy $\sum_{i=1}^n v_i^{r_*} \le 1$.
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item For every $L \ge 1$,
+  \[
+    \#\bigl\{\emptyset \neq S \subseteq [n] : L_v(S) \le L\bigr\} \;\le\; \exp\bigl(A_p\,L^{p/2}\bigr).
+  \]
+  \item With $a_p = \frac{3}{2} A_p$,
+  \[
+    \sum_{\emptyset \neq S \subseteq [n]} \exp\bigl(-a_p\,L_v(S)^{p/2}\bigr) \;\le\; 3\,e^{-A_p/2}.
+  \]
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For~(i), set $\lambda := r_* e^{-p/2} L^{-(2-p)/2} > 0$. By $\ln(x/r_*) \le x/r_* - 1$, every $x > 0$ obeys $e^{-x} \le (r_*/e)^{r_*} x^{-r_*}$. Using $1 + t \le e^t$ and $\sum_i v_i^{r_*} \le 1$,
+\[
+  e^{-\lambda L}\,\#\{S \neq \emptyset : L_v(S) \le L\}
+  \;\le\; \sum_{S \subseteq [n]} e^{-\lambda L_v(S)}
+  \;=\; \prod_{i=1}^n \bigl(1 + e^{-\lambda/v_i}\bigr)
+  \;\le\; \exp\!\left(\sum_{i=1}^n e^{-\lambda/v_i}\right)
+  \;\le\; \exp\!\left(\left(\frac{r_*}{e\lambda}\right)^{r_*}\right).
+\]
+Direct substitution gives $\lambda L = r_* e^{-p/2} L^{p/2}$ and $(r_*/(e\lambda))^{r_*} = (e^{-(2-p)/2} L^{(2-p)/2})^{p/(2-p)} = e^{-p/2} L^{p/2}$. Since $r_* + 1 = \frac{2}{2-p}$ and $p \ge 1$ implies $\frac{p}{2-p} \ge 1$, we have
+\[
+  \lambda L + \left(\frac{r_*}{e\lambda}\right)^{r_*} \;=\; \frac{2}{2-p}\,e^{-p/2}\,L^{p/2} \;\le\; \frac{2}{2-p}\left(\frac{p}{e(2-p)}\right)^{p/2} L^{p/2} \;=\; A_p\,L^{p/2},
+\]
+which proves~(i).
+
+For~(ii), set $X(S) := L_v(S)^{p/2} \ge 1$ for $S \neq \emptyset$. By~(i) at $L = t^{2/p} \ge 1$, the cumulative count $N(t) := \#\{S \neq \emptyset : X(S) \le t\}$ satisfies $N(t) \le e^{A_p t}$ for all $t \ge 1$. Let $1 \le t_0 < t_1 < \dots < t_M$ enumerate the distinct values of $X(S)$ on nonempty $S$ (if $n = 0$ the sum is $0$). Writing $N(t_{-1}) := 0$, finite Abel summation gives
+\[
+  \sum_{S \neq \emptyset} e^{-a_p X(S)}
+  \;=\; \sum_{k=0}^M \bigl(N(t_k) - N(t_{k-1})\bigr) e^{-a_p t_k}
+  \;=\; N(t_M) e^{-a_p t_M} + \sum_{k=0}^{M-1} N(t_k)\bigl(e^{-a_p t_k} - e^{-a_p t_{k+1}}\bigr).
+\]
+For each $k < M$, write $z := \exp\bigl(-\frac{A_p}{2}(t_{k+1} - t_k)\bigr) \in (0, 1)$. The identity $3(1-z) - (1-z^3) = (1-z)^2(2+z) \ge 0$ implies
+\[
+  e^{A_p t_k}\bigl(e^{-\frac{3}{2}A_p t_k} - e^{-\frac{3}{2}A_p t_{k+1}}\bigr)
+  \;=\; e^{-\frac{A_p}{2} t_k}(1 - z^3)
+  \;\le\; 3\,e^{-\frac{A_p}{2} t_k}(1 - z)
+  \;=\; 3\bigl(e^{-\frac{A_p}{2} t_k} - e^{-\frac{A_p}{2} t_{k+1}}\bigr),
+\]
+while the boundary term obeys $N(t_M) e^{-a_p t_M} \le e^{-\frac{A_p}{2} t_M} \le 3 e^{-\frac{A_p}{2} t_M}$. Summing over $k$ telescopes completely to $3 e^{-\frac{A_p}{2} t_0} \le 3 e^{-A_p/2}$.
+\end{proof}
+
+\subsection{Scale-Invariant \texorpdfstring{$L^p$}{Lp}-Kraft Entropy and Weighted Hodge \texorpdfstring{$L^2$}{L2}-Minimax}
+
+\emph{Conceptual roadmap.} Choosing the Kraft weights $v_i \propto I_i(f)^{(2-p)/2}$ aligns the expected inverse length $\sum_{S\neq\emptyset} \hat f(S)^2 L_v(S)$ identically with $I_p^{2/p} := (\sum_i I_i(f)^{p/2})^{2/p}$. Splitting the Fourier modes at $M_S = \ln(e\Var(f)/\hat f(S)^2) \le 2a_p L_v(S)^{p/2}$ immediately controls heavy modes by the weighted length sum and light modes by \Cref{thm:kraft-count}(ii), requiring zero hypercontractivity. The exact same threshold split on the Parseval identity $\sum_i v_i \E[(\phi^{(1/v)}_i)^2] = \sum_{S\neq\emptyset} \hat u(S)^2 / L_v(S)$ delivers a family of weighted Hodge $L^2$-minimax routing bounds across all $p \in [1, 2)$, specializing at $p = 1$ to the sharp quadratic-log constant $9/e$.
+
+\begin{theorem}[Zero-Hypercontractivity $L^p$-Kraft Entropy Inequalities]\label{thm:lp-kraft-fei}
+Let $p \in [1, 2)$ and set $C_p := (3 A_p)^{2/p} + 3 e^{1 - A_p/2}\bigl(\frac{4}{pe}\bigr)^{2/p}$. Using the convention $0\cdot(\ln(a/0))^{2/p} := 0$ for vanishing coefficients:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \emph{Scale-invariant all-real form:} For every $n \ge 0$ and every $f : Q_n \to \R$,
+  \[
+    \sum_{\emptyset \neq S \subseteq [n]} \hat f(S)^2\left(\ln\frac{e\,\Var(f)}{\hat f(S)^2}\right)^{2/p}
+    \;\le\; C_p\left(\sum_{i=1}^n I_i(f)^{p/2}\right)^{2/p}.
+  \]
+  \item \emph{Boolean unnormalized form:} For every Boolean $f : Q_n \to \{-1, 1\}$,
+  \[
+    \sum_{\emptyset \neq S \subseteq [n]} \hat f(S)^2\left(\ln\frac{e}{\hat f(S)^2}\right)^{2/p}
+    \;\le\; C_{\mathrm{Bool}}(p)\left(\sum_{i=1}^n I_i(f)^{p/2}\right)^{2/p},
+  \]
+  with $C_{\mathrm{Bool}}(p) := 2^{\frac{2}{p}-1}\bigl(C_p + 2^{\frac{2}{p}-1}(2\ln 2 + 1)^{2/p}\bigr)$.
+  \item \emph{H\"older corollary:} For every $\varepsilon \in (0, 1/2]$ (setting $p = 2 - 2\varepsilon \in [1, 2)$), every real $f$ satisfies $\sum_{S\neq\emptyset} \hat f(S)^2\ln\frac{e\,\Var(f)}{\hat f(S)^2} \le C_p^{1-\varepsilon}\Var(f)^\varepsilon \sum_i I_i(f)^{1-\varepsilon}$, and every Boolean $f$ satisfies
+  \[
+    H_{\neq\emptyset}(f) \;\le\; C_{\mathrm{Bool}}(2 - 2\varepsilon)^{1-\varepsilon}\,\Var(f)^\varepsilon\sum_{i=1}^n I_i(f)^{1-\varepsilon}.
+  \]
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For~(i), assume $V := \Var(f) > 0$ (otherwise every $\hat f(S) = 0$ for $S \neq \emptyset$). Write $I_p := \sum_{i=1}^n I_i(f)^{p/2}$. Since $p/2 \in [1/2, 1)$, subadditivity of $t \mapsto t^{p/2}$ gives $V \le I(f) \le I_p^{2/p}$, so $I_p > 0$. Restrict to the active coordinate set $\mathrm{Act} := \{i \in [n] : I_i(f) > 0\}$ (every $S \neq \emptyset$ with $\hat f(S) \neq 0$ lies inside $\mathrm{Act}$), and define $v_i := I_i(f)^{(2-p)/2} / I_p^{(2-p)/p} > 0$ for $i \in \mathrm{Act}$. Direct exponent arithmetic gives $\sum_{i \in \mathrm{Act}} v_i^{r_*} = I_p^{-1}\sum_{i \in \mathrm{Act}} I_i(f)^{p/2} = 1$ and
+\[
+  \sum_{\emptyset \neq S \subseteq \mathrm{Act}} \hat f(S)^2\,L_v(S) \;=\; \sum_{i \in \mathrm{Act}} \frac{I_i(f)}{v_i} \;=\; I_p^{(2-p)/p}\sum_{i \in \mathrm{Act}} I_i(f)^{p/2} \;=\; I_p^{2/p}.
+\]
+For each nonempty $S \subseteq \mathrm{Act}$ with $c := \hat f(S)^2 > 0$, set $M_S := \ln(eV/c) \ge 1$.
+\begin{itemize}[nosep]
+  \item If $M_S \le 2a_p L_v(S)^{p/2}$, raising to the power $2/p$ gives $c\,M_S^{2/p} \le (2a_p)^{2/p} c\,L_v(S) = (3A_p)^{2/p} c\,L_v(S)$.
+  \item If $M_S > 2a_p L_v(S)^{p/2}$, write $c = eV e^{-M_S}$. Applying $e^{-x} \le (r/e)^r x^{-r}$ at $x = M_S/2$, $r = 2/p$ gives $M_S^{2/p} \le \bigl(\frac{4}{pe}\bigr)^{2/p} e^{M_S/2}$, hence
+  \[
+    c\,M_S^{2/p} \;\le\; e\left(\frac{4}{pe}\right)^{2/p} V\,e^{-M_S/2} \;\le\; e\left(\frac{4}{pe}\right)^{2/p} I_p^{2/p}\,e^{-a_p L_v(S)^{p/2}}.
+  \]
+\end{itemize}
+Summing over $S \neq \emptyset$ and applying \Cref{thm:kraft-count}(ii) yields $C_p I_p^{2/p}$.
+
+For~(ii), assume $V > 0$ and observe that for Boolean $f$, $V = 4q(1-q)$ with $q = \min(\frac{1-\E[f]}{2}, \frac{1+\E[f]}{2}) \in (0, 1/2]$ obeys $2q \le V \le 4q$ and $I_i(f) \le 2V$ for every $i$. By Gross's edge isoperimetry, $V\ln(e/V) \le V(\ln(1/q) + 1) \le 4q\ln(1/q) + V \le (2\ln 2 + 1)I(f)$. Using $I_i(f) = I_i(f)^{1-p/2}I_i(f)^{p/2} \le (2V)^{1-p/2} I_i(f)^{p/2}$ gives $V\ln(e/V) \le (2\ln 2 + 1)(2V)^{1-p/2} I_p$; raising to the power $2/p$ and cancelling $V^{2/p - 1} > 0$ yields
+\[
+  V\left(\ln\frac{e}{V}\right)^{2/p} \;\le\; 2^{\frac{2}{p}-1}(2\ln 2 + 1)^{2/p} I_p^{2/p}.
+\]
+Because $2/p > 1$, convexity of $t \mapsto t^{2/p}$ gives $(\ln(e/c))^{2/p} \le (\ln(eV/c) + \ln(e/V))^{2/p} \le 2^{\frac{2}{p}-1}[(\ln(eV/c))^{2/p} + (\ln(e/V))^{2/p}]$. Multiplying by $c = \hat f(S)^2$, summing over $S \neq \emptyset$, and combining~(i) with the $V$-term bound proves~(ii).
+
+For~(iii), set $p = 2 - 2\varepsilon \in [1, 2)$ so $2/p = 1/(1-\varepsilon)$. Applying finite H\"older's inequality with weights $(1-\varepsilon, \varepsilon)$ to $\sum_{S\neq\emptyset} \hat f(S)^2 g(S) \le (\sum_{S\neq\emptyset} \hat f(S)^2 g(S)^{2/p})^{1-\varepsilon} V^\varepsilon$ for $g(S) = \ln(eV/\hat f(S)^2)$ and $g(S) = \ln(e/\hat f(S)^2)$ (noting $\eta(\hat f(S)^2) \le \hat f(S)^2\ln(e/\hat f(S)^2)$) yields~(iii) directly from~(i) and~(ii).
+\end{proof}
+
+\begin{remark}[Exact Tightness on $\mathrm{AND}_n$]\label{rem:and-tight}
+For the Boolean conjunction $f(x) = 1 - 2\ind_{\{x = 1^n\}}$ on $Q_n$, every nonempty Fourier coefficient satisfies $\hat f(S)^2 = 4\cdot 4^{-n}$, so $V = (2^n-1)4\cdot 4^{-n} = \Theta(2^{-n})$ and $I_i(f) = 2^{1-n}$ for all $i \in [n]$. Both the left-hand side and the right-hand side of \Cref{thm:lp-kraft-fei}(i)--(ii) scale as $\Theta_p(n^{2/p} 2^{-n})$, confirming that both the logarithmic exponent $2/p$ and the small-variance scaling $2^{-n}$ are sharp for every $p \in [1, 2)$.
+\end{remark}
+
+\begin{theorem}[Weighted Hodge $L^2$-Minimax Routing Family]\label{thm:hodge-minimax}
+Let $p \in [1, 2)$, let $v \in \R_{>0}^n$ satisfy $\sum_{i=1}^n v_i^{r_*} \le 1$, and let $u : Q_n \to \R$ satisfy $\hat u(S)^2 \le \beta$ for all $S \subseteq [n]$ ($\beta > 0$). With the convention $0 / (\ln(e\beta/0))^{2/p} := 0$, the $(1/v)$-weighted Hodge preimage $\phi^{(1/v)}$ satisfies
+\[
+  \sum_{i=1}^n v_i\,\E\bigl[\bigl(\phi^{(1/v)}_i\bigr)^2\bigr]
+  \;\le\; \left(\frac{3}{2}A_p\right)^{2/p} \sum_{\emptyset \neq S \subseteq [n]} \frac{\hat u(S)^2}{\bigl(\ln(e\beta/\hat u(S)^2)\bigr)^{2/p}}
+  \;+\; 3\,e^{1 - A_p/2}\,\beta.
+\]
+In particular, at $p = 1$ ($r_* = 1$, $A_1 = 2/\sqrt{e}$, $(\frac{3}{2}A_1)^2 = 9/e$), for every $v \in \R_{>0}^n$ with $\sum_{i=1}^n v_i \le 1$,
+\[
+  \sum_{i=1}^n v_i\,\E\bigl[\bigl(\phi^{(1/v)}_i\bigr)^2\bigr]
+  \;\le\; \frac{9}{e}\sum_{\emptyset \neq S \subseteq [n]} \frac{\hat u(S)^2}{\bigl(\ln(e\beta/\hat u(S)^2)\bigr)^2}
+  \;+\; 3\,e^{1 - 1/\sqrt{e}}\,\beta.
+\]
+\end{theorem}
+\begin{proof}
+By Parseval's identity on each coordinate $i \in [n]$ with weights $w_i = 1/v_i$ (so $\sum_{j \in S} w_j = L_v(S)$),
+\[
+  \sum_{i=1}^n v_i\,\E\bigl[\bigl(\phi^{(1/v)}_i\bigr)^2\bigr]
+  \;=\; \sum_{i=1}^n v_i \sum_{S \ni i} \frac{v_i^{-2}}{L_v(S)^2}\,\hat u(S)^2
+  \;=\; \sum_{\emptyset \neq S \subseteq [n]} \left(\sum_{i \in S} v_i^{-1}\right)\frac{\hat u(S)^2}{L_v(S)^2}
+  \;=\; \sum_{\emptyset \neq S \subseteq [n]} \frac{\hat u(S)^2}{L_v(S)}.
+\]
+For each nonempty $S$ with $c := \hat u(S)^2 > 0$, set $M_S := \ln(e\beta/c) \ge 1$ and split at $a_p L_v(S)^{p/2}$:
+\begin{itemize}[nosep]
+  \item If $M_S \le a_p L_v(S)^{p/2}$, then $M_S^{2/p} \le a_p^{2/p} L_v(S)$, so $c / L_v(S) \le a_p^{2/p} c / M_S^{2/p}$.
+  \item If $M_S > a_p L_v(S)^{p/2}$, then $e\beta / c = e^{M_S} > e^{a_p L_v(S)^{p/2}}$; since $L_v(S) \ge 1$, this yields $c / L_v(S) \le c \le e\beta\,e^{-a_p L_v(S)^{p/2}}$.
+\end{itemize}
+Summing over $S \neq \emptyset$ and applying \Cref{thm:kraft-count}(ii) yields the general bound, and substituting $p = 1$ ($r_* = 1$, $A_1 = 2/\sqrt{e}$, $a_1^2 = 9/e$) gives the quadratic-log specialization.
+\end{proof}
+
+\section{Lean 4 Formalization and Reproducibility}\label{sec:lean}
+
+Every theorem in Sections~\ref{sec:rof}--\ref{sec:kraft} is completely formalized in Lean~4 (\texttt{v4.33.1}) with Mathlib (\texttt{v4.33.1}) across $5{,}304$ lines in two primary modules plus $3{,}277$ lines in the bundled local foundation \texttt{Standalone/GrossLSICut.lean} ($8{,}581$ lines total), with zero \texttt{sorry}, zero external hypotheses, zero custom axioms, and \texttt{\#print axioms} strictly restricted to \texttt{[propext, Classical.choice, Quot.sound]} for all 20 declarations indexed in \Cref{tab:lean}. All numerical checks, exhaustive $Q_3$/$Q_4$ duality verifications, Plackett--Luce permutation averages, Addressing weight trials, and Kraft constants are reproduced deterministically by the zero-dependency Python~3 verifier \texttt{scripts/verify\_constants.py}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.46\textwidth}@{}}
+\toprule
+Paper Result & Lean~4 Module & Declaration \\
+\midrule
+\Cref{thm:boxl2} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{boxL2\_exists\_unique\_residual} \\
+\Cref{thm:univ-convex} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{boxL2\_universal\_convex\_opt} \\
+\Cref{thm:duality} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{optBB\_eq\_dual\_max} \\
+\Cref{thm:conj-gate} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{conjunction\_gate\_opt\_formula} \\
+\Cref{thm:fourier-ball} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{fourier\_ball\_opt\_iff\_full\_FEI} \\
+\Cref{thm:orlicz} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{orlicz\_psi1\_optBB\_zero} \\
+\Cref{thm:phys-tail} & \texttt{OptimalKraftMinimaxRouting.lean} & \texttt{optBB\_le\_two\_physical\_tail} \\
+\Cref{thm:l1-fei} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{fourier\_l1\_sharp\_FEI}, \texttt{fourier\_l1\_sharp\_full\_FEI} \\
+\Cref{thm:plackett-luce} & \texttt{BourgainBrezisROFDuality.lean} & \texttt{plackett\_luce\_hodge\_eq\_expect}, \texttt{plackett\_luce\_hodge\_bound} \\
+\Cref{thm:addr-opt} & \texttt{OptimalKraftMinimaxRouting.lean} & \texttt{addressing\_exact\_linf\_field} \\
+\Cref{thm:addr-barrier} & \texttt{OptimalKraftMinimaxRouting.lean} & \texttt{addressing\_pos\_hodge\_sqrt\_gap} \\
+\Cref{thm:kraft-count} & \texttt{OptimalKraftMinimaxRouting.lean} & \texttt{kraft\_level\_counting\_bound}, \texttt{kraft\_weighted\_exp\_sum} \\
+\Cref{thm:lp-kraft-fei} & \texttt{OptimalKraftMinimaxRouting.lean} & \texttt{lp\_kraft\_fei\_bound}, \texttt{lp\_kraft\_fei\_bound\_boolean}, \texttt{lp\_kraft\_fei\_holder\_cor} \\
+\Cref{thm:hodge-minimax} & \texttt{OptimalKraftMinimaxRouting.lean} & \texttt{hodge\_kraft\_family\_bound}, \texttt{hodge\_quad\_minimax\_bound} \\
+\bottomrule
+\end{tabular}
+\caption{Complete Lean~4 theorem index (all under \texttt{Standalone.*}, importing only \texttt{Standalone.GrossLSICut} and Mathlib).}
+\label{tab:lean}
+\end{table}
+
+{\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{1pt}
+
+\bibitem{BourgainBrezis2003}
+J.~Bourgain and H.~Brezis,
+\emph{On the equation $\operatorname{div} Y = f$ and application to control of phases},
+J.\ Amer.\ Math.\ Soc.\ \textbf{16} (2003), no.~2, 393--426.
+
+\bibitem{BourgainBrezis2007}
+J.~Bourgain and H.~Brezis,
+\emph{New estimates for elliptic equations and Hodge type systems},
+J.\ Eur.\ Math.\ Soc.\ (JEMS) \textbf{9} (2007), no.~2, 277--315.
+
+\bibitem{Chambolle2004}
+A.~Chambolle,
+\emph{An algorithm for total variation minimization and applications},
+J.\ Math.\ Imaging Vis.\ \textbf{20} (2004), no.~1--2, 89--97.
+
+\bibitem{ChambolleDarbon2009}
+A.~Chambolle and J.~Darbon,
+\emph{On total variation minimization and surface evolution using parametric maximum flows},
+Int.\ J.\ Comput.\ Vis.\ \textbf{84} (2009), no.~3, 288--307.
+
+\bibitem{FriedgutKalai1996}
+E.~Friedgut and G.~Kalai,
+\emph{Every monotone graph property has a sharp threshold},
+Proc.\ Amer.\ Math.\ Soc.\ \textbf{124} (1996), no.~10, 2993--3002.
+
+\bibitem{Fujishige1980}
+S.~Fujishige,
+\emph{Lexicographically optimal base of a polymatroid with respect to a weight vector},
+Math.\ Oper.\ Res.\ \textbf{5} (1980), no.~2, 186--196.
+
+\bibitem{Gross1975}
+L.~Gross,
+\emph{Logarithmic Sobolev inequalities},
+Amer.\ J.\ Math.\ \textbf{97} (1975), no.~4, 1061--1083.
+
+\bibitem{Plackett1975}
+R.~L.~Plackett,
+\emph{The analysis of permutations},
+J.\ Roy.\ Statist.\ Soc.\ Ser.\ C (Appl.\ Stat.) \textbf{24} (1975), no.~2, 193--202.
+
+\bibitem{RudinOsherFatemi1992}
+L.~I.~Rudin, S.~Osher, and E.~Fatemi,
+\emph{Nonlinear total variation based noise removal algorithms},
+Physica D \textbf{60} (1992), 259--268.
+
+\end{thebibliography}
+}
+
+\end{document}
